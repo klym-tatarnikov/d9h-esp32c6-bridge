@@ -1,0 +1,39 @@
+menu "D9-H bridge"
+
+    choice D9H_BOARD
+        prompt "Board"
+        default D9H_BOARD_SUPERMINI
+        config D9H_BOARD_XIAO
+            bool "Seeed XIAO ESP32C6"
+        config D9H_BOARD_SUPERMINI
+            bool "ESP32-C6 SuperMini"
+        config D9H_BOARD_CUSTOM
+            bool "Other ESP32-C6 board"
+    endchoice
+
+    config D9H_UART_TX_GPIO
+        int "GPIO: ESP TX -> D9-H MCU RX (footprint pin 6)"
+        range 0 23
+        default 18
+        help
+            Do not use GPIO16/17 (UART0, carries the ROM boot log), the strapping pins
+            8, 9, 15 or the USB pins 12/13.
+
+    config D9H_UART_RX_GPIO
+        int "GPIO: ESP RX <- D9-H MCU TX (footprint pin 5)"
+        range 0 23
+        default 19
+
+    config D9H_XIAO_EXT_ANTENNA
+        bool "XIAO: use the external U.FL antenna"
+        depends on D9H_BOARD_XIAO
+        default n
+
+    config D9H_FACTORY_RESET_GPIO
+        int "Factory-reset button GPIO (hold 10 s)"
+        range 0 23
+        default 9
+        help
+            GPIO9 is the BOOT button on the XIAO and the SuperMini.
+
+endmenu

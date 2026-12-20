@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D9-H bridge</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--fg:#1d2330;--mut:#6b7280;--acc:#2563eb;--ok:#15803d;--bad:#b91c1c;--line:#e5e7eb}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1e26;--fg:#e6e8ee;--mut:#9aa1ad;--acc:#60a5fa;--ok:#4ade80;--bad:#f87171;--line:#2b303b}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.8rem 1rem;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:1.1rem;margin:0}nav{display:flex;flex-wrap:wrap;gap:.25rem}
+nav button{background:none;border:0;color:var(--mut);padding:.35rem .7rem;border-radius:.4rem;cursor:pointer;font:inherit}
+nav button.on{background:var(--acc);color:#fff}
+main{max-width:980px;margin:0 auto;padding:1rem}.card{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1rem;margin-bottom:1rem}
+.card h2{font-size:1rem;margin:0 0 .7rem}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.6rem}
+.m{padding:.6rem .7rem;border:1px solid var(--line);border-radius:.5rem}.m .k{color:var(--mut);font-size:.8rem}.m .v{font-size:1.35rem;font-weight:600}.m .u{color:var(--mut);font-size:.8rem;margin-left:.2rem}
+table{width:100%;border-collapse:collapse}td{padding:.3rem .2rem;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{color:var(--mut);width:42%}
+label{display:block;margin:.55rem 0 .2rem;color:var(--mut);font-size:.85rem}
+input,select{width:100%;padding:.45rem .55rem;border:1px solid var(--line);border-radius:.4rem;background:var(--bg);color:var(--fg);font:inherit}
+input[type=checkbox]{width:auto;margin-right:.4rem}.row{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}
+.btn{margin-top:.9rem;padding:.5rem 1rem;border:0;border-radius:.4rem;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+.btn.sec{background:var(--mut)}.btn.bad{background:var(--bad);color:#fff}
+.nets{margin-top:.5rem;border:1px solid var(--line);border-radius:.4rem;max-height:16rem;overflow:auto}.nets:empty{display:none}
+.net{display:flex;justify-content:space-between;gap:.5rem;width:100%;padding:.5rem .6rem;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.net:last-child{border-bottom:0}.net:hover,.net.on{background:var(--line)}.net .r{color:var(--mut);white-space:nowrap}.msg{margin-left:.6rem;color:var(--mut)}
+.warn{background:#fef3c7;color:#78350f;border-color:#f59e0b}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.top{display:grid;grid-template-columns:auto 1fr;gap:0 1rem;align-items:start}@media(max-width:760px){.top{grid-template-columns:1fr}}
+.dev{justify-self:center;background:#f4f4f1;border:1px solid #d6d6d0;border-radius:2.2rem;padding:1.6rem 1.1rem 2rem;margin-bottom:1rem;box-shadow:0 2px 8px #0002}
+.dev canvas{display:block;width:320px;max-width:calc(100vw - 4.5rem);height:auto;border:3px solid #1d1d1d;border-radius:3px}
+.dev .hint{color:#6b7280;text-align:center;max-width:320px}
+.hide{display:none}code{font-size:.8rem;word-break:break-all}.hint{color:var(--mut);font-size:.8rem;margin-top:.3rem}
+</style>
+</head>
+<body>
+<header><h1 id="title">D9-H bridge</h1>
+<nav id="nav"><button data-p="status" class="on">Status</button><button data-p="wifi">Wi-Fi</button><button data-p="mqtt">MQTT</button><button data-p="radio">BLE / Zigbee</button><button data-p="system">System</button><button data-p="ota">Firmware</button></nav></header>
+<main>
+<div id="setup" class="card warn hide">Setup mode: no admin password is set yet, so anyone on this network can change the settings. Set one under <b>Wi-Fi</b> or <b>System</b>.</div>
+
+<section id="p-status">
+ <div class="top">
+  <div class="dev"><canvas id="scr" width="320" height="480"></canvas>
+   <div class="hint">The D9-H overview screen, drawn with the device's own fonts, images and alert levels. Clock: NTP, in this browser's time zone.</div></div>
+  <div><div class="card"><h2>Air quality <span id="age" class="msg"></span></h2><div class="grid" id="metrics"></div></div>
+   <div class="card"><h2>Particle counts (per 0.1 L)</h2><div class="grid" id="counts"></div></div></div>
+ </div>
+ <div class="row">
+  <div class="card"><h2>D9-H link</h2><table id="t-d9h"></table></div>
+  <div class="card"><h2>ESP32-C6</h2><table id="t-esp"></table></div>
+  <div class="card"><h2>Wi-Fi</h2><table id="t-wifi"></table></div>
+  <div class="card"><h2>MQTT</h2><table id="t-mqtt"></table></div>
+  <div class="card"><h2>BLE (BTHome)</h2><table id="t-ble"></table></div>
+  <div class="card"><h2>Zigbee</h2><table id="t-zigbee"></table></div>
+ </div>
+</section>
+
+<section id="p-wifi" class="hide"><div class="card"><h2>Wi-Fi network</h2>
+ <label>Network (SSID)</label><input id="wifi_ssid" autocomplete="off">
+ <button class="btn sec" onclick="scan()">Scan</button><span id="scanmsg" class="msg"></span>
+ <div id="nets" class="nets"></div>
+ <label>Password <span id="wifi_pass_hint" class="hint"></span></label><input id="wifi_pass" type="password" autocomplete="new-password">
+ <div id="adm1"><label>Admin password for this web UI (user <b>admin</b>)</label><input id="admin_pass1" type="password" autocomplete="new-password"></div>
+ <button class="btn" onclick="saveWifi()">Save and connect</button><span id="wifimsg" class="msg"></span>
+ <div class="hint">The device keeps its setup AP for a minute after joining; then open it at its new IP or at http://<span class="nm"></span>.local/</div>
+</div></section>
+
+<section id="p-mqtt" class="hide"><div class="card"><h2>MQTT broker</h2>
+ <div class="row"><div><label>Host (empty = MQTT off)</label><input id="mqtt_host"></div><div><label>Port</label><input id="mqtt_port" type="number"></div></div>
+ <div class="row"><div><label>User</label><input id="mqtt_user" autocomplete="off"></div><div><label>Password <span id="mqtt_pass_hint" class="hint"></span></label><input id="mqtt_pass" type="password" autocomplete="new-password"></div></div>
+ <div class="row"><div><label>Topic prefix</label><input id="mqtt_prefix"></div><div><label>Send interval, s</label><input id="mqtt_interval_s" type="number" min="5"></div></div>
+ <div class="row"><div><label>Device name (topic: prefix/name/state)</label><input id="name_m"></div><div><label>Discovery prefix</label><input id="mqtt_disc"></div></div>
+ <label><input type="checkbox" id="mqtt_discovery">Publish Home Assistant discovery (Domoticz: "MQTT Auto Discovery Client Gateway")</label>
+ <button class="btn" onclick="saveMqtt()">Save</button><span id="mqttmsg" class="msg"></span>
+ <div class="hint">State: <code id="topic_state"></code>, availability: <code id="topic_status"></code></div>
+</div></section>
+
+<section id="p-radio" class="hide">
+ <div class="card"><h2>BLE (BTHome v2)</h2>
+  <label><input type="checkbox" id="ble_enabled">Enabled (change needs a reboot)</label>
+  <label>Advertising interval, ms</label><input id="ble_interval_ms" type="number" min="100" max="10000">
+  <label>Bind key: 32 hex characters for encryption, empty = plain <span id="ble_key_hint" class="hint"></span></label>
+  <input id="ble_key" autocomplete="off" placeholder="leave empty to keep"><label><input type="checkbox" id="ble_key_clear">Remove the key (plain advertising)</label>
+  <button class="btn sec" onclick="genKey()">Generate key</button>
+  <button class="btn" onclick="saveBle()">Save</button><span id="blemsg" class="msg"></span>
+  <div class="hint">BTHome carries battery, temperature, humidity, PM2.5, PM10, CO2, TVOC and HCHO (as a "count" in µg/m³: BTHome has no HCHO object). PM1 is not sent (use MQTT or Zigbee).</div>
+ </div>
+ <div class="card"><h2>Zigbee (end device)</h2>
+  <label><input type="checkbox" id="zb_enabled">Enabled (change needs a reboot)</label>
+  <button class="btn" onclick="saveZb()">Save</button>
+  <button class="btn bad" onclick="act('zigbee/leave','Leave the Zigbee network and pair again?')">Leave and re-pair</button><span id="zbmsg" class="msg"></span>
+  <div class="hint">Pair: allow joining on your coordinator; the device searches automatically. Install the Z2M converter / ZHA quirk from the repo for HCHO, PM1, PM10, TVOC, AQI and counts (Analog Input endpoints 2–11 and 13, custom cluster 0xFC2B).</div>
+ </div>
+</section>
+
+<section id="p-system" class="hide"><div class="card"><h2>System</h2>
+ <label>Device name (hostname, BLE name, MQTT client id; needs a reboot)</label><input id="name">
+ <label>New admin password (user <b>admin</b>; empty = keep)</label><input id="admin_pass2" type="password" autocomplete="new-password">
+ <div class="row"><div><label>D9-H poll interval, s</label><input id="poll_s" type="number" min="2"></div><div><label>Wi-Fi TX power, dBm (2-20)</label><input id="wifi_tx_dbm" type="number" min="2" max="20"></div></div>
+ <label>NTP server (clock on the status page; empty = off)</label><input id="ntp_server">
+ <button class="btn" onclick="saveSys()">Save</button><span id="sysmsg" class="msg"></span><br>
+ <button class="btn sec" onclick="act('reboot','Reboot now?')">Reboot</button>
+ <button class="btn bad" onclick="act('factory_reset','Erase ALL settings and Zigbee pairing?')">Factory reset</button>
+</div></section>
+
+<section id="p-ota" class="hide"><div class="card"><h2>Firmware update</h2>
+ <p>Running <b id="fwver"></b> from <b id="fwpart"></b>. Upload <code>build/d9h_bridge.bin</code>. If the new firmware fails to come up, the device rolls back to this one.</p>
+ <input type="file" id="fw" accept=".bin"><button class="btn" onclick="ota()">Upload</button><span id="otamsg" class="msg"></span>
+</div></section>
+</main>
+<script src="/screen_data.js"></script>
+<script src="/screen.js"></script>
+<script>
+const $=id=>document.getElementById(id);let cfg={},st={};
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x==b));
+ document.querySelectorAll('main section').forEach(s=>s.classList.toggle('hide',s.id!='p-'+b.dataset.p));});
+const MET=[['pm25','PM2.5','µg/m³',0],['pm10','PM10','µg/m³',0],['pm1','PM1.0','µg/m³',0],['co2','CO2','ppm',0],['hcho','HCHO','mg/m³',3],['tvoc','TVOC','mg/m³',3],
+ ['temperature','Temperature','°C',1],['humidity','Humidity','%',1],['battery','Battery','%',0],['aqi_cn','AQI China','',0],['aqi_us','AQI US','',0]];
+const CNT=[['n0_3','> 0.3 µm'],['n0_5','> 0.5 µm'],['n1_0','> 1.0 µm'],['n2_5','> 2.5 µm'],['n5_0','> 5.0 µm'],['n10','> 10 µm']];
+const fmt=(v,d)=>v===null||v===undefined?'–':Number(v).toFixed(d);
+function tiles(el,list,d){$(el).innerHTML=list.map(([k,n,u,p])=>{let v=d[k];let x=fmt(v,p||0);
+ if(v===null&&d[k+'_over_range'])x='>1.000';return `<div class="m"><div class="k">${n}</div><span class="v">${x}</span><span class="u">${u||''}</span></div>`}).join('');}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function tab(el,o){$(el).innerHTML=Object.entries(o).map(([k,v])=>{let c='';if(v===true){v='yes';c='ok'}else if(v===false){v='no';c='bad'}else if(v===null)v='–';
+ return `<tr><td>${k.replace(/_/g,' ')}</td><td class="${c}">${k.startsWith('last_tp')?'<code>'+esc(v)+'</code>':esc(v)}</td></tr>`}).join('');}
+function dur(s){s=Math.floor(s);const d=Math.floor(s/86400);return (d?d+'d ':'')+new Date(s%86400*1000).toISOString().substr(11,8)}
+// Device screen: redrawn when new data arrives and every second for the clock.
+let clk=null,scrKey='';const scr=$('scr'),sctx=scr.getContext('2d'),simg=sctx.createImageData(320,480);
+function drawScr(force){if(!window.D9Screen||!st.d9h)return;const d=st.d9h;
+ const t=clk?new Date(clk.e*1000+performance.now()-clk.at):null,k=t?Math.floor(t.getTime()/1000):0;
+ if(!force&&k==scrKey)return;scrKey=k;
+ D9Screen.render(simg.data,{pm25:d.pm25,pm10:d.pm10,co2:d.co2,hcho:d.hcho,tvoc:d.tvoc,temperature:d.temperature,
+  humidity:d.humidity,battery:d.battery,time:t});sctx.putImageData(simg,0,0)}
+setInterval(()=>drawScr(false),200);
+async function refresh(){try{const r=await fetch('/api/status');if(!r.ok)return;st=await r.json();const d=st.d9h;
+ clk=st.epoch===null||st.epoch===undefined?null:{e:st.epoch,at:performance.now()};drawScr(true);
+ tiles('metrics',MET,d);tiles('counts',CNT,d);$('age').textContent=d.age_s===null?'no data from the D9-H yet':'updated '+d.age_s.toFixed(0)+' s ago';
+ tab('t-d9h',{tp_format:d.tp_format,polls_ok:d.polls_ok,polls_failed:d.polls_failed,last_tpj:d.last_tpj,last_tp2:d.last_tp2});
+ const e=Object.assign({},st.esp);e.uptime_s=dur(e.uptime_s);if(e.chip_temp_c!==undefined)e.chip_temp_c=e.chip_temp_c.toFixed(1);tab('t-esp',e);
+ tab('t-wifi',st.wifi);tab('t-mqtt',st.mqtt);tab('t-ble',st.ble);tab('t-zigbee',st.zigbee);
+ $('title').textContent=st.esp.name+' – D9-H bridge';$('fwver').textContent=st.esp.firmware;$('fwpart').textContent=st.esp.ota_partition;}catch(e){}}
+async function loadCfg(){cfg=await (await fetch('/api/config')).json();
+ for(const k of ['wifi_ssid','mqtt_host','mqtt_port','mqtt_user','mqtt_prefix','mqtt_disc','mqtt_interval_s','ble_interval_ms','name','poll_s','wifi_tx_dbm','ntp_server'])if($(k))$(k).value=cfg[k];
+ $('name_m').value=cfg.name;['mqtt_discovery','ble_enabled','zb_enabled'].forEach(k=>$(k).checked=cfg[k]);
+ $('wifi_pass_hint').textContent=cfg.wifi_pass_set?'(saved; leave empty to keep)':'';$('mqtt_pass_hint').textContent=cfg.mqtt_pass_set?'(saved; leave empty to keep)':'';
+ $('ble_key_hint').textContent=cfg.ble_key_set?'(a key is set)':'(none)';$('setup').classList.toggle('hide',cfg.admin_pass_set);$('adm1').classList.toggle('hide',cfg.admin_pass_set);
+ document.querySelectorAll('.nm').forEach(e=>e.textContent=cfg.name);
+ $('topic_state').textContent=cfg.mqtt_prefix+'/'+cfg.name+'/state';$('topic_status').textContent=cfg.mqtt_prefix+'/'+cfg.name+'/status';}
+async function post(body,msg){$(msg).textContent='saving…';try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=r.ok?await r.json():null;$(msg).textContent=!r.ok?('error: '+await r.text()):j.reboot_needed?'saved – reboot to apply':'saved';await loadCfg();}catch(e){$(msg).textContent='saved (connection changed)'}}
+function opt(o,k,id){const v=$(id).value;if(v)o[k]=v;return o}
+function saveWifi(){const o={wifi_ssid:$('wifi_ssid').value};opt(o,'wifi_pass','wifi_pass');opt(o,'admin_pass','admin_pass1');post(o,'wifimsg')}
+function saveMqtt(){const o={mqtt_host:$('mqtt_host').value.trim(),mqtt_port:+$('mqtt_port').value,mqtt_user:$('mqtt_user').value,mqtt_prefix:$('mqtt_prefix').value.trim(),
+ mqtt_disc:$('mqtt_disc').value.trim(),mqtt_interval_s:+$('mqtt_interval_s').value,mqtt_discovery:$('mqtt_discovery').checked,name:$('name_m').value.trim()};opt(o,'mqtt_pass','mqtt_pass');post(o,'mqttmsg')}
+function saveBle(){const o={ble_enabled:$('ble_enabled').checked,ble_interval_ms:+$('ble_interval_ms').value};if($('ble_key_clear').checked)o.ble_key='';else opt(o,'ble_key','ble_key');post(o,'blemsg')}
+function saveZb(){post({zb_enabled:$('zb_enabled').checked},'zbmsg')}
+function saveSys(){const o={name:$('name').value.trim(),poll_s:+$('poll_s').value,wifi_tx_dbm:+$('wifi_tx_dbm').value,ntp_server:$('ntp_server').value.trim()};opt(o,'admin_pass','admin_pass2');post(o,'sysmsg')}
+function genKey(){const a=new Uint8Array(16);crypto.getRandomValues(a);$('ble_key').value=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');$('ble_key_clear').checked=false}
+async function scan(){$('scanmsg').textContent='scanning…';$('nets').innerHTML='';let l;
+ try{const r=await fetch('/api/scan');if(!r.ok)throw r.status;l=await r.json()}catch(e){$('scanmsg').textContent='scan failed ('+e+')';return}
+ const best={};for(const a of l)if(a.ssid&&(!best[a.ssid]||a.rssi>best[a.ssid].rssi))best[a.ssid]=a;   // one row per SSID, strongest AP
+ const nets=Object.values(best).sort((a,b)=>b.rssi-a.rssi);
+ for(const a of nets){const b=document.createElement('button');b.type='button';b.className='net'+(a.ssid==$('wifi_ssid').value?' on':'');
+  const n=document.createElement('span');n.textContent=a.ssid;const r=document.createElement('span');r.className='r';
+  r.textContent=a.rssi+' dBm'+(a.secure?' 🔒':' open');b.append(n,r);
+  b.onclick=()=>{$('wifi_ssid').value=a.ssid;document.querySelectorAll('.net').forEach(x=>x.classList.toggle('on',x==b));$('wifi_pass').value='';$('wifi_pass').focus()};
+  $('nets').append(b)}
+ $('scanmsg').textContent=nets.length?nets.length+' networks: tap one to select it':'no networks found';}
+async function act(p,q){if(!confirm(q))return;await fetch('/api/'+p,{method:'POST'});alert('Done. The device will restart if needed.')}
+async function ota(){const f=$('fw').files[0];if(!f)return;$('otamsg').textContent='uploading…';
+ const r=await fetch('/api/ota',{method:'POST',body:f});$('otamsg').textContent=r.ok?'done, rebooting…':'failed: '+await r.text();if(r.ok)setTimeout(()=>location.reload(),15000)}
+loadCfg();refresh();setInterval(refresh,3000);
+</script>
+</body>
+</html>
