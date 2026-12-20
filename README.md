@@ -118,10 +118,28 @@ The C6 bridge replaces it with four wires and the D9-H's own `TPJ` reply.
 
 ## Build and flash
 
-Needs ESP-IDF 5.3 or newer. Built and tested with 5.3.4.
+### Prebuilt binaries
+
+Each [release](https://github.com/klym-tatarnikov/d9h-esp32c6-bridge/releases) has two files, built for the default board, the **ESP32-C6 SuperMini**. For a XIAO or another board, build the firmware yourself.
+
+| File | Use |
+|---|---|
+| `d9h-bridge-<version>-factory.bin` | first flash of a new board: bootloader, partition table and app in one image, written at offset 0 |
+| `d9h-bridge-<version>-ota.bin` | update over Wi-Fi: upload it on the **Firmware** page |
+
+To write the factory image (`pip install esptool`):
 
 ```
-cd esp32c6
+esptool.py --chip esp32c6 -p COMx write_flash 0x0 d9h-bridge-<version>-factory.bin
+```
+
+Writing the factory image erases nothing else. To start from a clean slate, run `esptool.py --chip esp32c6 -p COMx erase_flash` first. That also clears the settings and the Zigbee pairing.
+
+### Building
+
+Needs ESP-IDF 5.3 or newer. Built and tested with 5.3.4. Run this in the repository root:
+
+```
 idf.py set-target esp32c6      # once
 idf.py build
 idf.py -p COMx flash monitor   # first flash over the board's USB port
@@ -324,3 +342,7 @@ The Z2M converter runs on Zigbee2MQTT 2.14.4. The ZHA quirk has only been syntax
 | `tools/fake_d9h.py` | bench stand-in for the D9-H |
 | `tools/screen_assets.py`, `tools/spi_extract.py` | extract the screen assets / all images from an SPI flash image |
 | `tools/patch_tp_3decimals.py`, `tools/patch_boot_overview.py` | optional firmware patches, see [docs/patches.md](docs/patches.md) |
+
+## License
+
+[MIT](LICENSE). The fonts and images in `main/www/screen_data.js` are taken from the D9-H's own flash and remain the property of their original owner.
